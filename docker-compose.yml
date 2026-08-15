@@ -1,0 +1,37 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    # SQL Server needs real time to flush and checkpoint on shutdown — the
+    # default 10s grace period isn't enough under load, and Compose sends
+    # SIGKILL the moment it expires, which can corrupt a database mid-write.
+    # Learned the hard way once; cheap enough to just always set high.
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__AppDb: "Server=sqlserver,1433;Database=AppDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      Jwt__SecretKey: ${JWT_SECRET_KEY}
+      Jwt__AdminSecretKey: ${JWT_ADMIN_SECRET_KEY}
+    ports:
+      - "8080:8080"
+
+volumes:
+  sqlserver-data:

@@ -1,0 +1,14 @@
+# Real secrets — never versioned. .env.example (no real values) is the template.
+.env
+
+# .NET build artifacts
+**/bin/
+**/obj/
+
+# Visual Studio
+**/.vs/
+*.user
+
+# Real per-environment config, if it ever exists locally.
+appsettings.Development.local.json
+appsettings.Production.json
