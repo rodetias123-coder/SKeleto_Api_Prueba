@@ -27,11 +27,42 @@ the endpoints.
   clean checkpoint/flush under load, and Compose sends `SIGKILL` the instant it
   expires.
 
+## Architecture
+
+Layered monolith, single ASP.NET Core Web API project — no microservices, no
+CQRS, no message bus. That's a deliberate choice: at this scope, extra layers
+would add indirection without buying anything.
+
+```
+Controllers/   HTTP concerns only — parse request, call a service, shape the
+               response. No business logic lives here.
+Services/      Stateless logic (token issuing, HMAC signing). Injected via DI,
+               scoped/singleton per Program.cs.
+Data/          EF Core DbContext — the only layer allowed to know about the
+               database. Controllers and Services never touch SQL directly.
+```
+
+Request pipeline (`Program.cs`, order matters):
+
+```
+request → exception middleware → HTTPS redirect → rate limiter
+        → authentication → authorization → controller action → response
+```
+
+Exception middleware sits outermost so it catches failures from every layer
+inside it, including auth/authorization. Rate limiting sits before auth on
+purpose — an unauthenticated flood shouldn't reach the JWT validation code at
+all.
+
+Dependency injection throughout (`builder.Services.Add...` in `Program.cs`):
+`TokenService` and `AppDbContext` are constructor-injected into controllers,
+nothing is instantiated with `new` outside of composition root and tests.
+
 ## Running it
 
 ```bash
 cp .env.example .env   # fill in a SQL password and two JWT keys
-cp PortfolioApi/appsettings.Example.json PortfolioApi/appsettings.Development.json
+cp Api/appsettings.Example.json Api/appsettings.Development.json
 docker compose up -d --build
 ```
 
